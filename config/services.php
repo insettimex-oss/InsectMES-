@@ -39,5 +39,26 @@ return [
         'email' => env('ALEGRA_API_EMAIL'),
         'token' => env('ALEGRA_API_TOKEN'),
     ],
+    'mercadolibre' => [
+        'client_id' => env('ML_CLIENT_ID'),
+        'client_secret' => env('ML_CLIENT_SECRET'),
+        'redirect_uri' => env('ML_REDIRECT_URI', env('APP_URL').'/integrations/mercadolibre/oauth/callback'),
+        'site_id' => env('ML_SITE_ID', 'MLM'),
+        'webhook_secret' => env('ML_WEBHOOK_SECRET'),
+        'message_max_attempts' => (int) env('ML_MESSAGE_MAX_ATTEMPTS', 5),
+        'message_agent_ids' => [
+            'MLM' => env('ML_MESSAGE_AGENT_ID_MLM', '3037204279'),
+            'MLA' => env('ML_MESSAGE_AGENT_ID_MLA', '3037674934'),
+            'MLB' => env('ML_MESSAGE_AGENT_ID_MLB', '3037675074'),
+            'MLC' => env('ML_MESSAGE_AGENT_ID_MLC', '3020819166'),
+            'MCO' => env('ML_MESSAGE_AGENT_ID_MCO', '3037204123'),
+            'MLU' => env('ML_MESSAGE_AGENT_ID_MLU', '3037204685'),
+        ],
+    ],
+
+    'invoice_portal' => [
+        'base_url' => env('INVOICE_PORTAL_BASE_URL', env('APP_URL')),
+        'window_hours' => (int) env('INVOICE_PORTAL_WINDOW_HOURS', 72),
+    ],
 
 ];

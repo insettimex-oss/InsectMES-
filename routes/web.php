@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\MesAdvancedController;
 use App\Http\Controllers\EnvironmentController;
+use App\Http\Controllers\InvoicePortalController;
 use App\Http\Controllers\MesController;
 use App\Http\Controllers\MesCostController;
 use App\Http\Controllers\MesIndustrialController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\MesPhaseOneController;
 use App\Http\Controllers\MesPlanningController;
 use App\Http\Controllers\MesShopFloorController;
 use App\Http\Controllers\MesValidationController;
+use App\Http\Controllers\MercadoLibreIntegrationController;
 use App\Http\Controllers\Rev031DictationController;
 use App\Http\Controllers\Rev031WorkspaceController;
 use App\Http\Controllers\RoleAdministrationController;
@@ -21,6 +23,10 @@ use Illuminate\Support\Facades\Route;
 Route::redirect('/', '/dashboard')->name('home');
 Route::get('mes/environment/begin', [EnvironmentController::class, 'begin'])->middleware('throttle:20,1,environment-switch');
 Route::get('mes/environment/accept', [EnvironmentController::class, 'accept'])->middleware('throttle:20,1,environment-switch');
+Route::post('webhooks/mercadolibre', [MercadoLibreIntegrationController::class, 'webhook'])->middleware('throttle:120,1')->name('mercadolibre.webhook');
+Route::get('integrations/mercadolibre/oauth/callback', [MercadoLibreIntegrationController::class, 'callback'])->middleware('throttle:20,1')->name('mercadolibre.oauth.callback');
+Route::get('factura/{orderId}/{token}', [InvoicePortalController::class, 'show'])->middleware('throttle:30,1')->name('invoice.portal.show');
+Route::post('factura/{orderId}/{token}', [InvoicePortalController::class, 'submit'])->middleware('throttle:10,1')->name('invoice.portal.submit');
 
 Route::middleware(['auth', 'verified', 'password.changed'])->group(function () {
     Route::get('mes/environment/authorize', [EnvironmentController::class, 'authorize'])->middleware('throttle:20,1,environment-switch');
@@ -63,6 +69,11 @@ Route::middleware(['auth', 'verified', 'password.changed'])->group(function () {
     Route::patch('mes/integrations/messages/{message}/retry', [MesIntegrationController::class, 'retry'])->middleware('permission:integrations.admin')->name('mes.integrations.messages.retry');
     Route::post('mes/integrations/process', [MesIntegrationController::class, 'processQueue'])->middleware('permission:integrations.admin')->name('mes.integrations.process');
     Route::post('mes/integrations/reconciliations', [MesIntegrationController::class, 'reconcile'])->middleware('permission:integrations.admin')->name('mes.integrations.reconciliations.store');
+    Route::get('integrations/mercadolibre/oauth/redirect', [MercadoLibreIntegrationController::class, 'redirect'])->middleware('permission:integrations.admin')->name('mercadolibre.oauth.redirect');
+    Route::post('mes/mercadolibre/process', [MercadoLibreIntegrationController::class, 'process'])->middleware('permission:integrations.admin')->name('mercadolibre.process');
+    Route::patch('mes/mercadolibre/webhooks/{event}/retry', [MercadoLibreIntegrationController::class, 'retryWebhook'])->middleware('permission:integrations.admin')->name('mercadolibre.webhooks.retry');
+    Route::patch('mes/mercadolibre/products/{link}', [MercadoLibreIntegrationController::class, 'updateProduct'])->middleware('permission:integrations.admin')->name('mercadolibre.products.update');
+    Route::post('mes/mercadolibre/invoice-requests/{invoiceRequest}/reactivate', [InvoicePortalController::class, 'reactivate'])->middleware('permission:integrations.admin')->name('mercadolibre.invoice-requests.reactivate');
     Route::patch('mes/work-centers/{workCenter}', [MesController::class, 'updateWorkCenter'])->middleware('permission:performance.write')->name('mes.work-centers.update');
     Route::post('mes/orders', [MesP0Controller::class, 'createOrder'])->middleware('permission:planning.write')->name('mes.orders.store');
     Route::patch('mes/orders/{order}/status', [MesP0Controller::class, 'updateOrderStatus'])->middleware('permission:planning.approve')->name('mes.orders.status');

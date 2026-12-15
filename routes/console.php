@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('mes:backup --prune=14')->dailyAt('02:00')->withoutOverlapping();
 Schedule::command('mes:integrations-dispatch --limit=100')->everyMinute()->withoutOverlapping();
+Schedule::command('mes:mercadolibre-process --limit=100')->everyMinute()->withoutOverlapping();

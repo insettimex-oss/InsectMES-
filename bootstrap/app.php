@@ -19,6 +19,14 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
+        // Mercado Libre calls this endpoint server-to-server and cannot send
+        // Laravel's browser CSRF token. Authentication is handled by the
+        // signed OAuth account and the event is persisted for asynchronous
+        // processing.
+        $middleware->validateCsrfTokens(except: [
+            'webhooks/mercadolibre',
+        ]);
+
         $middleware->alias([
             'password.changed' => EnsurePasswordChanged::class,
             'permission' => EnsurePermission::class,

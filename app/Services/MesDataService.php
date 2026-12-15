@@ -432,6 +432,28 @@ class MesDataService
 
                 return $endpoint;
             });
+        $marketplaceAccounts = DB::table('marketplace_accounts')
+            ->orderBy('code')
+            ->get(['id', 'code', 'marketplace', 'site_id', 'name', 'seller_id', 'status', 'last_error', 'last_sync_at', 'active']);
+        $marketplaceOrders = DB::table('marketplace_orders as o')
+            ->join('marketplace_accounts as a', 'a.id', '=', 'o.marketplace_account_id')
+            ->leftJoin('customers as c', 'c.id', '=', 'o.customer_id')
+            ->leftJoin('sales_orders as so', 'so.id', '=', 'o.sales_order_id')
+            ->orderByDesc('o.created_at')->limit(100)
+            ->get(['o.id', 'o.external_order_id', 'o.external_status', 'o.sync_status', 'o.buyer_nickname', 'o.buyer_name', 'o.total_amount', 'o.currency', 'o.alegra_contact_id', 'o.alegra_invoice_id', 'o.alegra_invoice_status', 'o.last_error', 'o.last_synced_at', 'o.created_at', 'a.code as account_code', 'c.name as customer_name', 'so.number as sales_order_number']);
+        $invoiceRequests = DB::table('marketplace_invoice_requests as r')
+            ->leftJoin('marketplace_orders as o', 'o.id', '=', 'r.marketplace_order_id')
+            ->orderByDesc('r.updated_at')->limit(100)
+            ->get(['r.id', 'r.marketplace_order_id', 'r.external_order_id', 'r.buyer_name', 'r.buyer_email', 'r.status', 'r.message_status', 'r.delivered_at', 'r.expires_at', 'r.submitted_at', 'r.reactivated_at', 'r.message_sent_at', 'r.rfc', 'r.legal_name', 'r.fiscal_email', 'r.created_at', 'r.updated_at', 'o.alegra_invoice_id']);
+        $marketplaceWebhooks = DB::table('marketplace_webhook_events as w')
+            ->leftJoin('marketplace_accounts as a', 'a.id', '=', 'w.marketplace_account_id')
+            ->orderByDesc('w.created_at')->limit(100)
+            ->get(['w.id', 'w.topic', 'w.resource', 'w.external_event_id', 'w.status', 'w.attempts', 'w.last_error', 'w.processed_at', 'w.created_at', 'a.code as account_code']);
+        $marketplaceProductLinks = DB::table('marketplace_product_links as l')
+            ->join('marketplace_accounts as a', 'a.id', '=', 'l.marketplace_account_id')
+            ->leftJoin('parts as p', 'p.id', '=', 'l.part_id')
+            ->orderBy('a.code')->orderBy('l.external_item_id')
+            ->get(['l.id', 'l.marketplace_account_id', 'l.external_item_id', 'l.seller_sku', 'l.part_id', 'l.alegra_item_id', 'a.code as account_code', 'p.code as part_code', 'p.description as part_description']);
 
         return [
             'integrationEndpoints' => $endpoints,
@@ -451,6 +473,24 @@ class MesDataService
                 ->orderByDesc('r.generated_at')->limit(100)
                 ->get(['r.id', 'e.code as endpoint_code', 'r.period_from', 'r.period_to', 'r.expected_count', 'r.observed_count', 'r.acknowledged_count', 'r.failed_count', 'r.difference', 'r.status', 'r.notes', 'r.generated_at', 'u.name as generated_by_name']),
             'activeIntegrationEndpoints' => DB::table('integration_endpoints')->where('active', true)->orderBy('code')->get(['id', 'code', 'name', 'direction', 'transport', 'connector_driver']),
+            'marketplaceAccounts' => $marketplaceAccounts,
+            'marketplaceOrders' => $marketplaceOrders,
+            'invoiceRequests' => $invoiceRequests,
+            'marketplaceWebhooks' => $marketplaceWebhooks,
+            'marketplaceProductLinks' => $marketplaceProductLinks,
+            'marketplaceParts' => Part::where('active', true)->orderBy('code')->get(['id', 'code', 'description', 'unit']),
+            'marketplaceSummary' => [
+                'connectedAccounts' => $marketplaceAccounts->where('status', 'CONNECTED')->count(),
+                'orders' => $marketplaceOrders->count(),
+                'readyForInvoice' => $marketplaceOrders->where('sync_status', 'READY_FOR_INVOICE')->count(),
+                'invoiced' => $marketplaceOrders->where('sync_status', 'INVOICED')->count(),
+                'waitingMapping' => $marketplaceOrders->where('sync_status', 'WAITING_PRODUCT_MAPPING')->count(),
+                'failedWebhooks' => $marketplaceWebhooks->where('status', 'FAILED')->count(),
+                'invoiceRequests' => $invoiceRequests->count(),
+                'invoiceOpen' => $invoiceRequests->where('status', 'OPEN')->count(),
+                'invoiceSubmitted' => $invoiceRequests->where('status', 'SUBMITTED')->count(),
+                'invoiceExpired' => $invoiceRequests->where('status', 'EXPIRED')->count(),
+            ],
             'integrationSummary' => [
                 'activeEndpoints' => DB::table('integration_endpoints')->where('active', true)->count(),
                 'alegraReadyEndpoints' => $endpoints->where('connector_driver', 'ALEGRA')->where('runtime_ready', true)->count(),

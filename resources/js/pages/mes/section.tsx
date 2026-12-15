@@ -219,6 +219,12 @@ type SectionData = {
     integrationReconciliations?: Row[];
     activeIntegrationEndpoints?: Row[];
     integrationSummary?: Row;
+    marketplaceAccounts?: Row[];
+    marketplaceOrders?: Row[];
+    marketplaceWebhooks?: Row[];
+    marketplaceProductLinks?: Row[];
+    marketplaceParts?: Part[];
+    marketplaceSummary?: Row;
     costs?: Array<{
         operation: string;
         material: number;

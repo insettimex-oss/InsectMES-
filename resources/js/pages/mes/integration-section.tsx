@@ -12,6 +12,10 @@ import {
     Send,
     ShieldAlert,
     Power,
+    Link2,
+    PackageCheck,
+    ShoppingBag,
+    RotateCcw,
 } from 'lucide-react';
 import { MesRecordDialog } from '@/components/mes-record-dialog';
 
@@ -49,6 +53,16 @@ const statusLabel = (input: unknown) =>
         INBOUND: 'ENTRADA',
         OUTBOUND: 'SALIDA',
         BIDIRECTIONAL: 'BIDIRECCIONAL',
+        CONNECTED: 'CONECTADO',
+        RECEIVED: 'RECIBIDO',
+        PROCESSED: 'PROCESADO',
+        READY_FOR_INVOICE: 'LISTO PARA FACTURAR',
+        WAITING_PRODUCT_MAPPING: 'ESPERANDO MAPEO',
+        WAITING_ALEGRA_CONTACT: 'ESPERANDO CONTACTO ALEGRA',
+        INVOICED: 'FACTURADO',
+        OPEN: 'ABIERTO',
+        SUBMITTED: 'DATOS RECIBIDOS',
+        EXPIRED: 'VENCIDO',
     })[value(input)] ?? value(input);
 
 function Status({ children }: { children: unknown }) {
@@ -140,6 +154,217 @@ function ErrorMessage({ errors }: { errors: Record<string, string> }) {
     return first ? <p className="form-error">{first}</p> : null;
 }
 
+function ProductMappingRow({
+    link,
+    parts,
+    canAdmin,
+}: {
+    link: Item;
+    parts: Array<{ id: number; code: string; description: string }>;
+    canAdmin: boolean;
+}) {
+    const form = useForm({
+        part_id: value(link.part_id, ''),
+        alegra_item_id: value(link.alegra_item_id, ''),
+    });
+    return (
+        <tr>
+            <td className="code-cell">{value(link.external_item_id)}</td>
+            <td>{value(link.seller_sku)}</td>
+            <td>
+                {canAdmin ? (
+                    <select
+                        value={form.data.part_id}
+                        onChange={(event) =>
+                            form.setData('part_id', event.target.value)
+                        }
+                    >
+                        <option value="">Sin asignar</option>
+                        {parts.map((part) => (
+                            <option key={part.id} value={part.id}>
+                                {part.code} — {part.description}
+                            </option>
+                        ))}
+                    </select>
+                ) : (
+                    value(link.part_code, 'Sin asignar')
+                )}
+            </td>
+            <td>
+                {canAdmin ? (
+                    <input
+                        value={form.data.alegra_item_id}
+                        onChange={(event) =>
+                            form.setData('alegra_item_id', event.target.value)
+                        }
+                        placeholder="ID de ítem en Alegra"
+                    />
+                ) : (
+                    value(link.alegra_item_id, 'Sin asignar')
+                )}
+            </td>
+            <td>
+                {canAdmin && (
+                    <button
+                        className="table-action"
+                        disabled={form.processing}
+                        onClick={() =>
+                            form.patch(
+                                `/mes/mercadolibre/products/${value(link.id)}`,
+                                { preserveScroll: true },
+                            )
+                        }
+                        type="button"
+                    >
+                        <PackageCheck /> Guardar
+                    </button>
+                )}
+            </td>
+        </tr>
+    );
+}
+
+function MarketplacePanel({
+    accounts,
+    orders,
+    invoiceRequests,
+    webhooks,
+    productLinks,
+    parts,
+    summary,
+    canAdmin,
+}: {
+    accounts: Item[];
+    orders: Item[];
+    invoiceRequests: Item[];
+    webhooks: Item[];
+    productLinks: Item[];
+    parts: Array<{ id: number; code: string; description: string }>;
+    summary: Item;
+    canAdmin: boolean;
+}) {
+    const configured = accounts.length > 0;
+    return (
+        <div className="stack-xl">
+            <div className="info-callout">
+                <ShoppingBag />
+                <div>
+                    <b>Mercado Libre → Alegra → InsectMES</b>
+                    <p>
+                        Las notificaciones se reciben rápidamente, se ponen en
+                        cola y el proceso consulta la orden completa antes de
+                        crear cliente, orden interna y factura en Alegra.
+                    </p>
+                </div>
+            </div>
+            <div className="phase-metrics">
+                <Metric icon={ShoppingBag} label="Órdenes ML" metric={value(summary.orders, '0')} detail="Últimas 100 sincronizadas" />
+                <Metric icon={CircleCheck} label="Conectadas" metric={value(summary.connectedAccounts, '0')} detail="Cuentas autorizadas" />
+                <Metric icon={PackageCheck} label="Listas para facturar" metric={value(summary.readyForInvoice, '0')} detail="Cliente y producto resueltos" />
+                <Metric icon={ShieldAlert} label="Esperando mapeo" metric={value(summary.waitingMapping, '0')} detail="Requieren revisión" />
+            </div>
+            <div className="record-actions">
+                {canAdmin && (
+                    <>
+                        <a className="primary-button" href="/integrations/mercadolibre/oauth/redirect">
+                            <Link2 /> {configured ? 'Reautorizar Mercado Libre' : 'Conectar Mercado Libre'}
+                        </a>
+                        <button
+                            className="secondary-button"
+                            onClick={() => router.post('/mes/mercadolibre/process', { limit: 100 }, { preserveScroll: true })}
+                            type="button"
+                        >
+                            <RefreshCw /> Procesar notificaciones
+                        </button>
+                    </>
+                )}
+            </div>
+            {!configured && (
+                <p className="form-hint">
+                    Primero configura ML_CLIENT_ID, ML_CLIENT_SECRET y la URL de retorno en el servidor.
+                </p>
+            )}
+            <Card title="Cuentas de Mercado Libre">
+                <Table
+                    headers={['Cuenta', 'Vendedor', 'Sitio', 'Estado', 'Última sincronización', 'Último error']}
+                    rows={accounts.map((account) => [
+                        <div><b>{value(account.code)}</b><small>{value(account.name)}</small></div>,
+                        value(account.seller_id),
+                        value(account.site_id),
+                        <Status>{account.status}</Status>,
+                        date(account.last_sync_at),
+                        value(account.last_error),
+                    ])}
+                />
+            </Card>
+            <Card title="Ventas recibidas y factura">
+                <Table
+                    headers={['Orden ML', 'Cliente', 'Total', 'Estado ML', 'Flujo InsectMES', 'Alegra', 'Sincronizada']}
+                    rows={orders.map((order) => [
+                        <div><b>{value(order.external_order_id)}</b><small>{value(order.account_code)}</small></div>,
+                        <div>{value(order.customer_name, value(order.buyer_name, value(order.buyer_nickname)))}<small>{value(order.sales_order_number, 'Sin orden interna')}</small></div>,
+                        `${value(order.total_amount, '0')} ${value(order.currency, 'MXN')}`,
+                        <Status>{order.external_status}</Status>,
+                        <Status>{order.sync_status}</Status>,
+                        order.alegra_invoice_id ? <Status>INVOICED</Status> : value(order.last_error, 'Pendiente'),
+                        date(order.last_synced_at),
+                    ])}
+                />
+            </Card>
+            <Card title="Portal de factura · ventanas de 72 horas">
+                <Table
+                    headers={['Orden ML', 'Comprador', 'Vence', 'Estado', 'Mensaje', 'Acción']}
+                    rows={invoiceRequests.map((invoiceRequest) => [
+                        <div><b>{value(invoiceRequest.external_order_id)}</b><small>{date(invoiceRequest.delivered_at)}</small></div>,
+                        <div>{value(invoiceRequest.buyer_name, 'Sin nombre')}<small>{value(invoiceRequest.buyer_email)}</small></div>,
+                        date(invoiceRequest.expires_at),
+                        <Status>{invoiceRequest.status}</Status>,
+                        <Status>{invoiceRequest.message_status}</Status>,
+                        canAdmin && value(invoiceRequest.status) !== 'SUBMITTED' && value(invoiceRequest.status) !== 'INVOICED' ? (
+                            <button className="table-action" onClick={() => router.post(`/mes/mercadolibre/invoice-requests/${value(invoiceRequest.id)}/reactivate`, {}, { preserveScroll: true })} type="button">
+                                <RotateCcw /> Reactivar 72 h
+                            </button>
+                        ) : null,
+                    ])}
+                />
+            </Card>
+            <Card title="Mapeo de productos ML → InsectMES / Alegra">
+                <div className="table-shell">
+                    <table>
+                        <thead>
+                            <tr>
+                                {['Ítem ML', 'SKU', 'Parte InsectMES', 'Ítem Alegra', 'Acción'].map((header) => <th key={header}>{header}</th>)}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {productLinks.map((link) => <ProductMappingRow key={value(link.id)} link={link} parts={parts} canAdmin={canAdmin} />)}
+                            {productLinks.length === 0 && <tr><td colSpan={5}><div className="empty-state">Aún no hay productos recibidos desde Mercado Libre.</div></td></tr>}
+                        </tbody>
+                    </table>
+                </div>
+            </Card>
+            <Card title="Notificaciones y errores">
+                <Table
+                    headers={['Evento', 'Tema', 'Recurso', 'Estado', 'Intentos', 'Error', 'Acción']}
+                    rows={webhooks.map((event) => [
+                        <div><b>{value(event.external_event_id).slice(0, 16)}…</b><small>{date(event.created_at)}</small></div>,
+                        value(event.topic),
+                        value(event.resource),
+                        <Status>{event.status}</Status>,
+                        value(event.attempts, '0'),
+                        value(event.last_error),
+                        canAdmin && value(event.status) === 'FAILED' ? (
+                            <button className="table-action" onClick={() => router.patch(`/mes/mercadolibre/webhooks/${value(event.id)}/retry`, {}, { preserveScroll: true })} type="button">
+                                <RefreshCw /> Reintentar
+                            </button>
+                        ) : null,
+                    ])}
+                />
+            </Card>
+        </div>
+    );
+}
+
 export function IntegrationSection({
     data,
 }: {
@@ -150,6 +375,13 @@ export function IntegrationSection({
         integrationReconciliations?: Item[];
         activeIntegrationEndpoints?: Item[];
         integrationSummary?: Item;
+        marketplaceAccounts?: Item[];
+        marketplaceOrders?: Item[];
+        invoiceRequests?: Item[];
+        marketplaceWebhooks?: Item[];
+        marketplaceProductLinks?: Item[];
+        marketplaceParts?: Array<{ id: number; code: string; description: string }>;
+        marketplaceSummary?: Item;
     };
 }) {
     const permissions = usePage().props.auth.user?.permissions ?? [];
@@ -256,6 +488,17 @@ export function IntegrationSection({
                     </p>
                 </div>
             </div>
+
+            <MarketplacePanel
+                accounts={data.marketplaceAccounts ?? []}
+                orders={data.marketplaceOrders ?? []}
+                invoiceRequests={data.invoiceRequests ?? []}
+                webhooks={data.marketplaceWebhooks ?? []}
+                productLinks={data.marketplaceProductLinks ?? []}
+                parts={data.marketplaceParts ?? []}
+                summary={data.marketplaceSummary ?? {}}
+                canAdmin={canAdmin}
+            />
 
             <div className="phase-metrics">
                 <Metric
